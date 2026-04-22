@@ -1,0 +1,23 @@
+node_modules/
+.env
+*.log
+
+# Runtime project state (contains local paths + user content)
+project.json
+
+# Generated media
+downloads/
+frames/
+edited/
+videos/
+output/
+audio/
+
+# Personal reference assets
+references/
+bible/decors/
+bible/moodboard/
+bible/validation_test.png
+
+# macOS
+.DS_Store

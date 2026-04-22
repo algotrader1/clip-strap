@@ -1,0 +1,17 @@
+{
+  "youtube_url": "https://www.youtube.com/watch?v=XXXXXXXXX",
+  "scene_threshold": 0.3,
+  "style_prompt": "Studio Ghibli anime style, watercolor textures, warm lighting, fantasy world with floating islands",
+  "characters": [
+    {
+      "name": "Hero",
+      "description": "Young woman with long silver hair, blue eyes, wearing a flowing white and gold dress, ethereal appearance",
+      "reference_image": "references/hero.png"
+    },
+    {
+      "name": "Sidekick",
+      "description": "Small flying cat-like creature with purple fur and golden wings",
+      "reference_image": "references/sidekick.png"
+    }
+  ]
+}

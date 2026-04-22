@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clip-Strap</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --bg-soft: #fafafa;
+      --bg-sunken: #f5f5f5;
+      --border: #e8e8e8;
+      --border-strong: #d4d4d4;
+      --text: #0a0a0a;
+      --text-muted: #737373;
+      --text-subtle: #a3a3a3;
+      --accent: #0a0a0a;
+      --accent-hover: #262626;
+      --success: #16a34a;
+      --danger: #dc2626;
+    }
+    * { margin:0; padding:0; box-sizing:border-box; }
+    html, body { font-family:'Inter', system-ui, -apple-system, sans-serif; -webkit-font-smoothing:antialiased; font-feature-settings:'ss01','cv11'; }
+    body { background:var(--bg); color:var(--text); min-height:100vh; font-size:14px; line-height:1.5; letter-spacing:-0.01em; }
+    .serif { font-family:'Instrument Serif', serif; font-weight:400; letter-spacing:-0.02em; }
+    ::-webkit-scrollbar { width:8px; height:8px; }
+    ::-webkit-scrollbar-track { background:transparent; }
+    ::-webkit-scrollbar-thumb { background:var(--border-strong); border-radius:4px; }
+    ::-webkit-scrollbar-thumb:hover { background:var(--text-subtle); }
+
+    @keyframes fadeIn { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
+    @keyframes spin { to{transform:rotate(360deg)} }
+    .fade-in { animation:fadeIn .25s ease-out; }
+
+    button { font-family:inherit; letter-spacing:-0.01em; }
+    input, textarea { font-family:inherit; }
+    textarea, input { transition:border-color .15s ease, box-shadow .15s ease; }
+    textarea:focus, input:focus { outline:none; border-color:var(--accent)!important; box-shadow:0 0 0 3px rgba(10,10,10,0.06); }
+
+    .toast-container { position:fixed; bottom:24px; right:24px; z-index:9999; display:flex; flex-direction:column; gap:8px; }
+    .toast { padding:12px 16px; border-radius:8px; background:var(--text); color:#fff; font-size:13px; animation:fadeIn .2s ease; max-width:360px; box-shadow:0 8px 24px rgba(0,0,0,0.12); display:flex; align-items:center; gap:10px; }
+    .toast.success { background:var(--success); }
+    .toast.error { background:var(--danger); }
+
+    .btn-primary { background:var(--accent); color:#fff; border:none; padding:10px 18px; border-radius:7px; font-size:13px; font-weight:500; cursor:pointer; display:inline-flex; align-items:center; gap:8px; transition:background .15s ease, transform .05s ease; }
+    .btn-primary:hover:not(:disabled) { background:var(--accent-hover); }
+    .btn-primary:active:not(:disabled) { transform:translateY(1px); }
+    .btn-primary:disabled { background:var(--bg-sunken); color:var(--text-subtle); cursor:default; }
+
+    .btn-secondary { background:var(--bg); color:var(--text); border:1px solid var(--border-strong); padding:9px 16px; border-radius:7px; font-size:13px; font-weight:500; cursor:pointer; transition:border-color .15s ease, background .15s ease; }
+    .btn-secondary:hover { background:var(--bg-soft); border-color:var(--text-subtle); }
+
+    .btn-ghost { background:transparent; color:var(--text-muted); border:none; padding:8px 12px; border-radius:6px; font-size:13px; cursor:pointer; transition:color .15s ease, background .15s ease; }
+    .btn-ghost:hover { color:var(--text); background:var(--bg-soft); }
+
+    .card { background:var(--bg); border:1px solid var(--border); border-radius:10px; }
+    .field-input { width:100%; padding:10px 12px; border-radius:7px; background:var(--bg); border:1px solid var(--border); color:var(--text); font-size:13px; }
+    .field-textarea { width:100%; padding:12px; border-radius:8px; background:var(--bg); border:1px solid var(--border); color:var(--text); font-size:13px; line-height:1.55; resize:vertical; }
+    .field-label { font-size:11px; font-weight:500; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; margin-bottom:6px; display:block; }
+
+    .nav-item { display:flex; align-items:center; padding:8px 12px; border-radius:6px; margin-bottom:2px; cursor:pointer; font-size:13px; font-weight:500; color:var(--text-muted); transition:color .15s, background .15s; }
+    .nav-item:hover { color:var(--text); background:var(--bg-soft); }
+    .nav-item.active { color:var(--text); background:var(--bg-sunken); }
+    .nav-item .dot { width:4px; height:4px; border-radius:50%; background:currentColor; margin-right:10px; opacity:0.4; transition:opacity .15s; }
+    .nav-item.active .dot { opacity:1; }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect, useCallback, useRef } = React;
+
+const API = 'http://localhost:3456/api';
+
+async function api(path, opts = {}) {
+  const res = await fetch(API + path, {
+    headers: { 'Content-Type': 'application/json' },
+    ...opts,
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  return res.json();
+}
+
+function ToastContainer({ toasts }) {
+  return (
+    <div className="toast-container">
+      {toasts.map((t, i) => (
+        <div key={i} className={`toast ${t.type}`}>
+          <span>{t.message}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Spinner({ size = 16, color = 'currentColor' }) {
+  return <div style={{ width:size, height:size, border:`1.5px solid transparent`, borderTopColor:color, borderRightColor:color, borderRadius:'50%', animation:'spin .6s linear infinite', display:'inline-block' }} />;
+}
+
+function StatusDot({ active }) {
+  return <div style={{ width:6, height:6, borderRadius:'50%', background: active ? 'var(--success)' : 'var(--danger)' }} />;
+}
+
+function EmptyState({ title, hint }) {
+  return (
+    <div style={{ padding:'48px 24px', textAlign:'center', border:'1px dashed var(--border-strong)', borderRadius:10, background:'var(--bg-soft)' }}>
+      <div style={{ fontSize:14, color:'var(--text)', fontWeight:500, marginBottom:4 }}>{title}</div>
+      {hint && <div style={{ fontSize:13, color:'var(--text-muted)' }}>{hint}</div>}
+    </div>
+  );
+}
+
+function ImageGrid({ images, emptyText }) {
+  if (!images || images.length === 0) {
+    return <div style={{ marginTop:12 }}><EmptyState title={emptyText} /></div>;
+  }
+  return (
+    <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(130px, 1fr))', gap:8, marginTop:12 }}>
+      {images.map((img, i) => (
+        <div key={i} style={{ position:'relative', borderRadius:6, overflow:'hidden', border:'1px solid var(--border)', aspectRatio:'4/3', background:'var(--bg-sunken)' }}>
+          <img src={`/api/images/${img.type}/${img.name}`} alt={img.name} style={{ width:'100%', height:'100%', objectFit:'cover' }} onError={e => { e.target.style.display = 'none'; }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function JsonViewer({ data, title }) {
+  if (!data) return null;
+  return (
+    <div style={{ background:'var(--bg-soft)', border:'1px solid var(--border)', borderRadius:8, padding:16, marginTop:12 }}>
+      {title && <div style={{ fontSize:11, color:'var(--text-muted)', fontWeight:500, marginBottom:10, textTransform:'uppercase', letterSpacing:'0.06em' }}>{title}</div>}
+      <pre style={{ fontSize:12, color:'var(--text)', lineHeight:1.6, whiteSpace:'pre-wrap', wordBreak:'break-word', margin:0, fontFamily:'ui-monospace, SFMono-Regular, Menlo, monospace' }}>{JSON.stringify(data, null, 2)}</pre>
+    </div>
+  );
+}
+
+function ColorPalette({ colors }) {
+  if (!colors || colors.length === 0) return null;
+  return (
+    <div style={{ display:'flex', gap:6, marginTop:12, flexWrap:'wrap' }}>
+      {colors.map((c, i) => (
+        <div key={i} style={{ display:'flex', alignItems:'center', gap:8, background:'var(--bg)', borderRadius:6, padding:'4px 10px 4px 4px', border:'1px solid var(--border)', fontSize:12 }}>
+          <div style={{ width:16, height:16, borderRadius:4, background:c, border:'1px solid var(--border)' }} />
+          <span style={{ color:'var(--text-muted)', fontFamily:'ui-monospace, monospace', fontSize:11 }}>{c}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  VISUAL BIBLE PAGE
+// ═══════════════════════════════════════════════════════════════════════
+function VisualBiblePage({ project, reload, toast }) {
+  const bible = project?.visual_bible || {};
+  const [step, setStep] = useState(0);
+  const [loading, setLoading] = useState(false);
+  const [userInstructions, setUserInstructions] = useState('');
+  const [testImage, setTestImage] = useState(null);
+  const [composedPrompt, setComposedPrompt] = useState(null);
+  const [decors, setDecors] = useState([]);
+  const [moods, setMoods] = useState([]);
+  const [decorPrompt, setDecorPrompt] = useState(bible._decor_prompt || '');
+  const [characterPrompt, setCharacterPrompt] = useState(bible._character_prompt || '');
+  const [stylePrompt, setStylePrompt] = useState(bible._style_prompt || '');
+
+  useEffect(() => {
+    if (bible._validated) setStep(4);
+    else if (bible._validation_image) setStep(3);
+    else if (bible._final_prompt) setStep(3);
+    else if (bible._gemini_prompt) setStep(2);
+    else if (bible._decor_paths?.length || bible._moodboard_paths?.length) setStep(1);
+    else setStep(0);
+  }, [bible]);
+
+  async function scanImages() {
+    setLoading(true);
+    try {
+      const data = await api('/bible/scan', { method:'POST', body:{ decorPrompt, characterPrompt, stylePrompt } });
+      if (data.success) {
+        setDecors((data.decors || []).map(p => ({ name:p.split('/').pop(), type:'decors', path:p })));
+        setMoods((data.moodboard || []).map(p => ({ name:p.split('/').pop(), type:'moodboard', path:p })));
+        await reload();
+        toast('success', `${(data.decors?.length||0) + (data.moodboard?.length||0)} images trouvées`);
+      } else { toast('error', data.error || 'Erreur scan'); }
+    } catch (e) { toast('error', e.message); }
+    setLoading(false);
+  }
+
+  async function analyzeWithGemini() {
+    setLoading(true);
+    try {
+      const paths = [...(bible._decor_paths || []), ...(bible._moodboard_paths || [])];
+      const data = await api('/bible/analyze', { method:'POST', body:{ imagePaths:paths, decorPrompt, characterPrompt, stylePrompt } });
+      if (data.success) { await reload(); toast('success', 'Prompt généré'); }
+      else { toast('error', data.error || 'Erreur Gemini'); }
+    } catch (e) { toast('error', e.message); }
+    setLoading(false);
+  }
+
+  async function refineWithClaude() {
+    if (!userInstructions.trim()) { toast('info', 'Écris tes instructions'); return; }
+    setLoading(true);
+    try {
+      const data = await api('/bible/refine', { method:'POST', body:{ geminiPrompt:bible._gemini_prompt, userInstructions, imagePaths:[...((bible._decor_paths||[]).slice(0,4)), ...((bible._moodboard_paths||[]).slice(0,4))] } });
+      if (data.success) { await reload(); toast('success', 'Prompt affiné'); }
+      else { toast('error', data.error || 'Erreur Claude'); }
+    } catch (e) { toast('error', e.message); }
+    setLoading(false);
+  }
+
+  async function generateTestImage() {
+    setLoading(true);
+    try {
+      const prompt = bible._final_prompt || bible._gemini_prompt;
+      const data = await api('/bible/generate-test', { method:'POST', body:{ finalPrompt:prompt } });
+      if (data.success) {
+        setTestImage('data:image/png;base64,' + data.base64);
+        setComposedPrompt(data.composed_prompt);
+        await reload();
+        toast('success', `Image générée (${data.characters_used?.length || 0} perso)`);
+      }
+      else { toast('error', data.error || 'Erreur génération'); }
+    } catch (e) { toast('error', e.message); }
+    setLoading(false);
+  }
+
+  async function validate() {
+    setLoading(true);
+    try {
+      const data = await api('/bible/validate', { method:'POST', body:{} });
+      if (data.success) { await reload(); toast('success', 'Bible validée'); }
+    } catch (e) { toast('error', e.message); }
+    setLoading(false);
+  }
+
+  const steps = [
+    { label:'Références' },
+    { label:'Analyse' },
+    { label:'Affinage' },
+    { label:'Validation' },
+    { label:'Terminé' },
+  ];
+
+  const prompt = bible._final_prompt || bible._gemini_prompt;
+
+  const BtnPrimary = ({ onClick, children, loadingText, disabled }) => (
+    <button onClick={onClick} disabled={disabled || loading} className="btn-primary">
+      {loading && <Spinner size={14} color="#fff" />} {loading ? loadingText : children}
+    </button>
+  );
+
+  return (
+    <div className="fade-in">
+      {/* Stepper */}
+      <div style={{ display:'flex', alignItems:'center', marginBottom:40, gap:0 }}>
+        {steps.map((s, i) => {
+          const isActive = i === step;
+          const isDone = i < step;
+          return (
+            <React.Fragment key={i}>
+              <div onClick={() => (isDone || isActive) && setStep(i)} style={{
+                display:'flex', alignItems:'center', gap:10, cursor:(isDone||isActive)?'pointer':'default', padding:'6px 10px', borderRadius:6,
+              }}>
+                <div style={{
+                  width:22, height:22, borderRadius:'50%', display:'flex', alignItems:'center', justifyContent:'center',
+                  border:`1px solid ${isActive || isDone ? 'var(--accent)' : 'var(--border-strong)'}`,
+                  background: isActive ? 'var(--accent)' : 'var(--bg)',
+                  color: isActive ? '#fff' : isDone ? 'var(--accent)' : 'var(--text-subtle)',
+                  fontSize:11, fontWeight:500,
+                }}>{isDone ? '✓' : i+1}</div>
+                <span style={{ fontSize:13, fontWeight:500, color: isActive ? 'var(--text)' : isDone ? 'var(--text)' : 'var(--text-subtle)' }}>{s.label}</span>
+              </div>
+              {i < steps.length - 1 && <div style={{ flex:1, height:1, background:'var(--border)', margin:'0 6px' }} />}
+            </React.Fragment>
+          );
+        })}
+      </div>
+
+      {/* STEP 0 — SCAN + PROMPTS */}
+      {step === 0 && (
+        <div className="fade-in">
+          <h1 className="serif" style={{ fontSize:36, marginBottom:6 }}>Visual Bible</h1>
+          <p style={{ color:'var(--text-muted)', fontSize:14, marginBottom:32, maxWidth:560 }}>
+            Place tes références dans les dossiers, puis décris l'univers. Le système utilisera ces éléments pour générer un prompt cohérent.
+          </p>
+
+          <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:16, marginBottom:24 }}>
+            <div className="card" style={{ padding:20 }}>
+              <div style={{ fontSize:14, fontWeight:600, marginBottom:4 }}>Décors</div>
+              <div style={{ fontSize:12, color:'var(--text-muted)', marginBottom:12 }}>Environnements, paysages, scènes</div>
+              <code style={{ fontSize:11, color:'var(--text-muted)', background:'var(--bg-sunken)', padding:'5px 10px', borderRadius:5, display:'inline-block', fontFamily:'ui-monospace, monospace' }}>bible/decors/</code>
+              <ImageGrid images={decors} emptyText="Aucune image" />
+            </div>
+            <div className="card" style={{ padding:20 }}>
+              <div style={{ fontSize:14, fontWeight:600, marginBottom:4 }}>Moodboard</div>
+              <div style={{ fontSize:12, color:'var(--text-muted)', marginBottom:12 }}>Textures, palettes, ambiances</div>
+              <code style={{ fontSize:11, color:'var(--text-muted)', background:'var(--bg-sunken)', padding:'5px 10px', borderRadius:5, display:'inline-block', fontFamily:'ui-monospace, monospace' }}>bible/moodboard/</code>
+              <ImageGrid images={moods} emptyText="Aucune image" />
+            </div>
+          </div>
+
+          <div className="card" style={{ padding:24, marginBottom:24 }}>
+            <div style={{ fontSize:14, fontWeight:600, marginBottom:20 }}>Description de l'univers</div>
+
+            <div style={{ marginBottom:18 }}>
+              <label className="field-label">Décor</label>
+              <textarea className="field-textarea" value={decorPrompt} onChange={e => setDecorPrompt(e.target.value)} style={{ minHeight:68 }}
+                placeholder="Ville futuriste aux buildings néon, rues mouillées, hologrammes flottants..." />
+            </div>
+
+            <div style={{ marginBottom:18 }}>
+              <label className="field-label">Personnages</label>
+              <textarea className="field-textarea" value={characterPrompt} onChange={e => setCharacterPrompt(e.target.value)} style={{ minHeight:68 }}
+                placeholder="Personnage principal, apparence, vêtements, accessoires..." />
+            </div>
+
+            <div>
+              <label className="field-label">Style visuel</label>
+              <textarea className="field-textarea" value={stylePrompt} onChange={e => setStylePrompt(e.target.value)} style={{ minHeight:68 }}
+                placeholder="Cel-shading, palette, textures, éclairage..." />
+            </div>
+          </div>
+
+          <div style={{ display:'flex', gap:10 }}>
+            <BtnPrimary onClick={scanImages} loadingText="Scan en cours…">Scanner les images</BtnPrimary>
+            {(bible._decor_paths?.length > 0 || bible._moodboard_paths?.length > 0) && (
+              <button onClick={() => setStep(1)} className="btn-secondary">Continuer →</button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* STEP 1 — GEMINI ANALYZE */}
+      {step === 1 && (
+        <div className="fade-in">
+          <h1 className="serif" style={{ fontSize:36, marginBottom:6 }}>Analyse</h1>
+          <p style={{ color:'var(--text-muted)', fontSize:14, marginBottom:24, maxWidth:560 }}>
+            Gemini lit les références et produit un prompt JSON structuré qui capture l'essence visuelle.
+          </p>
+
+          <div className="card" style={{ padding:18, marginBottom:20, background:'var(--bg-soft)' }}>
+            <div style={{ fontSize:12, color:'var(--text-muted)', marginBottom:8 }}>
+              {bible._decor_paths?.length || 0} décors · {bible._moodboard_paths?.length || 0} moodboard
+            </div>
+            {decorPrompt && <div style={{ fontSize:13, marginTop:6 }}><strong style={{ fontWeight:600 }}>Décor.</strong> <span style={{ color:'var(--text-muted)' }}>{decorPrompt}</span></div>}
+            {characterPrompt && <div style={{ fontSize:13, marginTop:6 }}><strong style={{ fontWeight:600 }}>Perso.</strong> <span style={{ color:'var(--text-muted)' }}>{characterPrompt}</span></div>}
+            {stylePrompt && <div style={{ fontSize:13, marginTop:6 }}><strong style={{ fontWeight:600 }}>Style.</strong> <span style={{ color:'var(--text-muted)' }}>{stylePrompt}</span></div>}
+          </div>
+
+          <BtnPrimary onClick={analyzeWithGemini} loadingText="Analyse en cours…">Lancer l'analyse</BtnPrimary>
+
+          {bible._gemini_prompt && (
+            <div style={{ marginTop:20 }}>
+              <JsonViewer data={bible._gemini_prompt} title="Prompt généré" />
+              <ColorPalette colors={bible._gemini_prompt.color_palette} />
+              <div style={{ marginTop:16 }}>
+                <button onClick={() => setStep(2)} className="btn-secondary">Affiner avec Claude →</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* STEP 2 — CLAUDE REFINE */}
+      {step === 2 && (
+        <div className="fade-in">
+          <h1 className="serif" style={{ fontSize:36, marginBottom:6 }}>Affinage</h1>
+          <p style={{ color:'var(--text-muted)', fontSize:14, marginBottom:24, maxWidth:560 }}>
+            Décris ce que tu veux modifier. Claude ajustera le prompt en s'appuyant sur les références.
+          </p>
+
+          <JsonViewer data={bible._gemini_prompt} title="Prompt actuel" />
+
+          <div style={{ marginTop:20 }}>
+            <label className="field-label">Tes instructions</label>
+            <textarea className="field-textarea" value={userInstructions} onChange={e => setUserInstructions(e.target.value)} style={{ minHeight:110 }}
+              placeholder="Rends-le plus sombre, ajoute des néons bleus, cyberpunk pluvieux…" />
+          </div>
+
+          <div style={{ display:'flex', gap:10, marginTop:16 }}>
+            <BtnPrimary onClick={refineWithClaude} loadingText="Claude réfléchit…">Affiner</BtnPrimary>
+            <button onClick={() => setStep(3)} className="btn-ghost">Passer</button>
+          </div>
+
+          {bible._final_prompt && (
+            <div style={{ marginTop:24 }}>
+              <JsonViewer data={bible._final_prompt} title="Prompt affiné" />
+              <ColorPalette colors={bible._final_prompt.color_palette} />
+              <div style={{ marginTop:16 }}>
+                <button onClick={() => setStep(3)} className="btn-secondary">Générer image test →</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* STEP 3 — TEST IMAGE */}
+      {step === 3 && (
+        <div className="fade-in">
+          <h1 className="serif" style={{ fontSize:36, marginBottom:6 }}>Validation</h1>
+          <p style={{ color:'var(--text-muted)', fontSize:14, marginBottom:24, maxWidth:560 }}>
+            Gemini compose le prompt Nano Banana final en assemblant les 7 blocs + les personnages avec leur prompt_anchor + images de référence. Puis génère une image test.
+          </p>
+
+          {prompt && (
+            <div style={{ background:'var(--bg-soft)', border:'1px solid var(--border)', borderRadius:8, padding:14, marginBottom:16, fontSize:13, color:'var(--text-muted)', lineHeight:1.55 }}>
+              <div style={{ fontSize:11, color:'var(--text-muted)', fontWeight:500, marginBottom:8, textTransform:'uppercase', letterSpacing:'0.06em' }}>7-block schema</div>
+              <div style={{ fontSize:12, fontFamily:'ui-monospace, monospace', color:'var(--text)' }}>
+                {Object.keys(prompt).filter(k => !k.startsWith('_')).map(k => (
+                  <span key={k} style={{ display:'inline-block', marginRight:6, marginBottom:4, padding:'2px 8px', borderRadius:10, background:'var(--bg)', border:'1px solid var(--border)', fontSize:11 }}>{k}</span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <BtnPrimary onClick={generateTestImage} loadingText="Génération Nano Banana…">Composer & générer</BtnPrimary>
+
+          {composedPrompt && (
+            <div style={{ marginTop:20, background:'var(--bg-soft)', border:'1px solid var(--border)', borderRadius:8, padding:16 }}>
+              <div style={{ fontSize:11, color:'var(--text-muted)', fontWeight:500, marginBottom:8, textTransform:'uppercase', letterSpacing:'0.06em' }}>Prompt Nano Banana composé</div>
+              <pre style={{ fontSize:12, color:'var(--text)', lineHeight:1.55, whiteSpace:'pre-wrap', wordBreak:'break-word', margin:0, fontFamily:'ui-monospace, monospace' }}>{composedPrompt}</pre>
+            </div>
+          )}
+
+          {testImage && (
+            <div style={{ marginTop:24 }}>
+              <div style={{ borderRadius:10, overflow:'hidden', border:'1px solid var(--border)', maxWidth:600, marginBottom:20 }}>
+                <img src={testImage} alt="Test" style={{ width:'100%', display:'block' }} />
+              </div>
+              <div style={{ display:'flex', gap:10 }}>
+                <button onClick={validate} className="btn-primary" style={{ background:'var(--success)' }}>Valider la Bible</button>
+                <button onClick={() => setStep(2)} className="btn-secondary">Modifier le prompt</button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* STEP 4 — VALIDATED */}
+      {step === 4 && (
+        <div className="fade-in" style={{ textAlign:'center', padding:'60px 0' }}>
+          <h1 className="serif" style={{ fontSize:48, marginBottom:12 }}>Bible validée.</h1>
+          <p style={{ color:'var(--text-muted)', fontSize:15, marginBottom:24, maxWidth:440, margin:'0 auto 24px' }}>
+            Ton style est fixé. Passe aux personnages ou lance le pipeline vidéo.
+          </p>
+          {prompt && <div style={{ display:'flex', justifyContent:'center' }}><ColorPalette colors={prompt.color_palette} /></div>}
+          <div style={{ marginTop:32 }}>
+            <button onClick={() => setStep(0)} className="btn-ghost">Recommencer</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  CHARACTERS PAGE
+// ═══════════════════════════════════════════════════════════════════════
+function CharactersPage({ project, reload, toast }) {
+  const chars = project?.characters || {};
+  const charList = Object.entries(chars);
+  const [newName, setNewName] = useState('');
+  const [newDesc, setNewDesc] = useState('');
+  const [newSwap, setNewSwap] = useState('');
+  const [newSwapDesc, setNewSwapDesc] = useState('');
+  const [detecting, setDetecting] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
+
+  async function detectCharacters() {
+    setDetecting(true);
+    try {
+      const data = await api('/characters/detect', { method:'POST', body:{} });
+      if (data.success) { await reload(); toast('success', `${data.count || 0} personnage(s) détecté(s)`); }
+      else { toast('error', data.error || 'Erreur'); }
+    } catch (e) { toast('error', e.message); }
+    setDetecting(false);
+  }
+
+  async function seedGuignols() {
+    try {
+      const data = await api('/library/seed/guignols', { method:'POST', body:{} });
+      if (data.success) { await reload(); toast('success', `${data.count} Guignols importés`); }
+      else { toast('error', data.error || 'Erreur seed'); }
+    } catch (e) { toast('error', e.message); }
+  }
+
+  async function addCharacter() {
+    if (!newName.trim()) return;
+    try {
+      const data = await api(`/characters/${encodeURIComponent(newName)}`, { method:'POST', body:{ description:newDesc, role:'main', swap_to:newSwap||null, swap_description:newSwapDesc } });
+      if (data.success) { await reload(); toast('success', `${newName} ajouté`); setNewName(''); setNewDesc(''); setNewSwap(''); setNewSwapDesc(''); setShowAdd(false); }
+    } catch (e) { toast('error', e.message); }
+  }
+
+  async function deleteChar(name) {
+    try { await api(`/characters/${encodeURIComponent(name)}`, { method:'DELETE' }); await reload(); toast('info', `${name} supprimé`); }
+    catch (e) { toast('error', e.message); }
+  }
+
+  return (
+    <div className="fade-in">
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-end', marginBottom:32 }}>
+        <div>
+          <h1 className="serif" style={{ fontSize:36, marginBottom:4 }}>Personnages</h1>
+          <p style={{ color:'var(--text-muted)', fontSize:13 }}>{charList.length} enregistré{charList.length > 1 ? 's' : ''}</p>
+        </div>
+        <div style={{ display:'flex', gap:8 }}>
+          <button onClick={detectCharacters} disabled={detecting} className="btn-primary">
+            {detecting ? <><Spinner size={14} color="#fff" /> Détection…</> : 'Auto-détecter'}
+          </button>
+          <button onClick={seedGuignols} className="btn-secondary">Import Guignols</button>
+          <button onClick={() => setShowAdd(!showAdd)} className="btn-secondary">+ Ajouter</button>
+        </div>
+      </div>
+
+      {showAdd && (
+        <div className="card fade-in" style={{ padding:20, marginBottom:20 }}>
+          <div style={{ display:'grid', gridTemplateColumns:'1fr 1fr', gap:14, marginBottom:14 }}>
+            <div>
+              <label className="field-label">Nom</label>
+              <input className="field-input" value={newName} onChange={e => setNewName(e.target.value)} placeholder="Hero" />
+            </div>
+            <div>
+              <label className="field-label">Swap vers</label>
+              <input className="field-input" value={newSwap} onChange={e => setNewSwap(e.target.value)} placeholder="Goku" />
+            </div>
+          </div>
+          <div style={{ marginBottom:14 }}>
+            <label className="field-label">Description originale</label>
+            <input className="field-input" value={newDesc} onChange={e => setNewDesc(e.target.value)} placeholder="Apparence, vêtements…" />
+          </div>
+          <div style={{ marginBottom:16 }}>
+            <label className="field-label">Description du swap</label>
+            <input className="field-input" value={newSwapDesc} onChange={e => setNewSwapDesc(e.target.value)} placeholder="Description du nouveau personnage…" />
+          </div>
+          <button onClick={addCharacter} className="btn-primary">Ajouter</button>
+        </div>
+      )}
+
+      {charList.length === 0 ? (
+        <EmptyState title="Aucun personnage" hint="Lance l'auto-détection ou ajoute-en manuellement." />
+      ) : (
+        <div style={{ display:'grid', gap:10 }}>
+          {charList.map(([name, char]) => (
+            <div key={name} className="card" style={{ padding:18, display:'flex', justifyContent:'space-between', alignItems:'flex-start' }}>
+              <div style={{ flex:1, minWidth:0 }}>
+                <div style={{ display:'flex', alignItems:'center', gap:8, marginBottom:8 }}>
+                  <span style={{ fontSize:15, fontWeight:600 }}>{char.name || name}</span>
+                  {char.role && <span style={{ fontSize:10, fontWeight:500, padding:'2px 8px', borderRadius:10, background:'var(--bg-sunken)', color:'var(--text-muted)', textTransform:'uppercase', letterSpacing:'0.05em' }}>{char.role}</span>}
+                  {char.reference_images?.length > 0 && <span style={{ fontSize:10, fontWeight:500, padding:'2px 8px', borderRadius:10, background:'var(--text)', color:'#fff' }}>{char.reference_images.length} réf</span>}
+                </div>
+
+                {Array.isArray(char.physique) && char.physique.length > 0 && (
+                  <div style={{ marginBottom:8 }}>
+                    <div style={{ fontSize:10, fontWeight:500, color:'var(--text-muted)', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:4 }}>Physique</div>
+                    <ul style={{ margin:0, paddingLeft:16, fontSize:12, color:'var(--text-muted)', lineHeight:1.55 }}>
+                      {char.physique.slice(0, 4).map((p, i) => <li key={i}>{p}</li>)}
+                      {char.physique.length > 4 && <li style={{ color:'var(--text-subtle)' }}>+{char.physique.length - 4} more</li>}
+                    </ul>
+                  </div>
+                )}
+
+                {char.outfit && (
+                  <div style={{ marginBottom:8 }}>
+                    <div style={{ fontSize:10, fontWeight:500, color:'var(--text-muted)', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:4 }}>Outfit</div>
+                    <div style={{ fontSize:12, color:'var(--text-muted)', lineHeight:1.55 }}>{char.outfit}</div>
+                  </div>
+                )}
+
+                {char.prompt_anchor && (
+                  <div style={{ marginTop:8, paddingTop:8, borderTop:'1px solid var(--border)' }}>
+                    <div style={{ fontSize:10, fontWeight:500, color:'var(--text-muted)', textTransform:'uppercase', letterSpacing:'0.05em', marginBottom:4 }}>Prompt anchor</div>
+                    <div style={{ fontSize:11, color:'var(--text)', lineHeight:1.55, fontFamily:'ui-monospace, monospace', background:'var(--bg-sunken)', padding:'8px 10px', borderRadius:6 }}>{char.prompt_anchor}</div>
+                  </div>
+                )}
+
+                {!char.physique && !char.prompt_anchor && char.description && (
+                  <div style={{ fontSize:13, color:'var(--text-muted)', lineHeight:1.5 }}>{char.description}</div>
+                )}
+              </div>
+              <button onClick={() => deleteChar(name)} className="btn-ghost" style={{ fontSize:16, color:'var(--text-subtle)', padding:6, marginLeft:12 }} title="Supprimer">×</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  SCENES PAGE
+// ═══════════════════════════════════════════════════════════════════════
+function ScenesPage({ project, reload, toast }) {
+  const scenes = project?.scenes || [];
+  const [analyzing, setAnalyzing] = useState(false);
+  const [visionRunning, setVisionRunning] = useState(false);
+
+  async function analyzeScenes() {
+    setAnalyzing(true);
+    try {
+      const data = await api('/scenes/analyze', { method:'POST', body:{} });
+      if (data.success) { await reload(); toast('success', 'Scènes analysées'); }
+      else { toast('error', data.error || 'Erreur'); }
+    } catch (e) { toast('error', e.message); }
+    setAnalyzing(false);
+  }
+
+  async function runVision2JSON() {
+    setVisionRunning(true);
+    try {
+      const data = await api('/scenes/vision2json', { method:'POST', body:{} });
+      if (data.success) { await reload(); toast('success', `Vision2JSON: ${data.processed} keyframes analysées`); }
+      else { toast('error', data.error || 'Erreur Vision2JSON'); }
+    } catch (e) { toast('error', e.message); }
+    setVisionRunning(false);
+  }
+
+  const statusMap = {
+    extracted: { label:'Extrait', color:'var(--text-muted)', bg:'var(--bg-sunken)' },
+    edited: { label:'Édité', color:'var(--text)', bg:'var(--bg-sunken)' },
+    video_generated: { label:'Vidéo', color:'#fff', bg:'var(--success)' },
+  };
+
+  return (
+    <div className="fade-in">
+      <div style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-end', marginBottom:32 }}>
+        <div>
+          <h1 className="serif" style={{ fontSize:36, marginBottom:4 }}>Scènes</h1>
+          <p style={{ color:'var(--text-muted)', fontSize:13 }}>{scenes.length} extraite{scenes.length > 1 ? 's' : ''}</p>
+        </div>
+        {scenes.length > 0 && (
+          <div style={{ display:'flex', gap:8 }}>
+            <button onClick={runVision2JSON} disabled={visionRunning} className="btn-secondary">
+              {visionRunning ? <><Spinner size={14} /> Vision2JSON…</> : 'Vision2JSON'}
+            </button>
+            <button onClick={analyzeScenes} disabled={analyzing} className="btn-primary">
+              {analyzing ? <><Spinner size={14} color="#fff" /> Analyse…</> : 'Analyser toutes'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {scenes.length === 0 ? (
+        <EmptyState title="Aucune scène" hint="Lance node clip-strap.mjs puis Download → Extract keyframes." />
+      ) : (
+        <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(260px, 1fr))', gap:14 }}>
+          {scenes.map((scene, i) => {
+            const st = statusMap[scene.status] || statusMap.extracted;
+            return (
+              <div key={i} className="card" style={{ overflow:'hidden' }}>
+                {scene.frame_path && (
+                  <div style={{ aspectRatio:'16/9', background:'var(--bg-sunken)', overflow:'hidden' }}>
+                    <img src={`/api/images/frames/${scene.frame_path.split('/').pop()}`} alt={`Scene ${scene.index}`} style={{ width:'100%', height:'100%', objectFit:'cover' }} onError={e => { e.target.style.display = 'none'; }} />
+                  </div>
+                )}
+                <div style={{ padding:14 }}>
+                  <div style={{ display:'flex', justifyContent:'space-between', alignItems:'center', marginBottom:8, gap:6 }}>
+                    <span style={{ fontWeight:600, fontSize:14 }}>Scene {scene.index}</span>
+                    <div style={{ display:'flex', gap:4 }}>
+                      {scene.vision_json && <span style={{ fontSize:10, fontWeight:500, padding:'2px 8px', borderRadius:10, background:'var(--text)', color:'#fff', textTransform:'uppercase', letterSpacing:'0.05em' }}>V2J</span>}
+                      <span style={{ fontSize:10, fontWeight:500, padding:'2px 8px', borderRadius:10, background:st.bg, color:st.color, textTransform:'uppercase', letterSpacing:'0.05em' }}>{st.label}</span>
+                    </div>
+                  </div>
+                  <div style={{ fontSize:11, color:'var(--text-subtle)' }}>{scene.timestamp?.toFixed(1)}s</div>
+                  {scene.characters_detected?.length > 0 && <div style={{ fontSize:11, color:'var(--text-muted)', marginTop:6 }}>{scene.characters_detected.join(', ')}</div>}
+                  {scene.vision_json?.global_context?.scene_description && <div style={{ fontSize:11, color:'var(--text-muted)', marginTop:6, lineHeight:1.5 }}>{scene.vision_json.global_context.scene_description.slice(0, 80)}{scene.vision_json.global_context.scene_description.length > 80 ? '…' : ''}</div>}
+                  {scene.dialogue_original && <div style={{ fontSize:11, color:'var(--text-muted)', marginTop:6, fontStyle:'italic', lineHeight:1.5 }}>"{scene.dialogue_original.slice(0, 60)}{scene.dialogue_original.length > 60 ? '…' : ''}"</div>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+//  MAIN APP
+// ═══════════════════════════════════════════════════════════════════════
+function App() {
+  const [page, setPage] = useState('bible');
+  const [project, setProject] = useState(null);
+  const [toasts, setToasts] = useState([]);
+  const [apiOk, setApiOk] = useState(false);
+
+  function toast(type, message) {
+    const id = Date.now();
+    setToasts(t => [...t, { type, message, id }]);
+    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 3500);
+  }
+
+  async function loadProject() {
+    try {
+      const data = await api('/project');
+      if (data.success) { setProject(data.project); setApiOk(true); }
+    } catch { setApiOk(false); }
+  }
+
+  useEffect(() => { loadProject(); }, []);
+
+  const pages = [
+    { id:'bible', label:'Visual Bible' },
+    { id:'characters', label:'Personnages' },
+    { id:'scenes', label:'Scènes' },
+  ];
+
+  return (
+    <div style={{ display:'flex', minHeight:'100vh' }}>
+      <aside style={{ width:240, borderRight:'1px solid var(--border)', padding:'28px 16px', display:'flex', flexDirection:'column', position:'fixed', top:0, left:0, bottom:0, background:'var(--bg)' }}>
+        <div style={{ padding:'0 8px 24px' }}>
+          <div className="serif" style={{ fontSize:22, letterSpacing:'-0.02em' }}>Clip-Strap</div>
+          <div style={{ fontSize:11, color:'var(--text-subtle)', marginTop:2, letterSpacing:'0.02em' }}>AI Video Scene Swapper</div>
+        </div>
+        <nav style={{ flex:1 }}>
+          {pages.map(p => (
+            <div key={p.id} onClick={() => setPage(p.id)} className={`nav-item ${page === p.id ? 'active' : ''}`}>
+              <span className="dot" />{p.label}
+            </div>
+          ))}
+        </nav>
+        <div style={{ padding:'14px 10px 0', borderTop:'1px solid var(--border)', display:'flex', alignItems:'center', gap:8, fontSize:11, color:'var(--text-muted)' }}>
+          <StatusDot active={apiOk} />{apiOk ? 'API connectée' : 'API déconnectée'}
+        </div>
+      </aside>
+
+      <main style={{ flex:1, marginLeft:240, padding:'48px 56px', maxWidth:1040 }}>
+        {!project ? (
+          <div style={{ textAlign:'center', padding:100, color:'var(--text-muted)' }}>
+            <Spinner size={20} color="var(--text-muted)" />
+            <div style={{ marginTop:12, fontSize:13 }}>Chargement…</div>
+          </div>
+        ) : (
+          <>
+            {page === 'bible' && <VisualBiblePage project={project} reload={loadProject} toast={toast} />}
+            {page === 'characters' && <CharactersPage project={project} reload={loadProject} toast={toast} />}
+            {page === 'scenes' && <ScenesPage project={project} reload={loadProject} toast={toast} />}
+          </>
+        )}
+      </main>
+      <ToastContainer toasts={toasts} />
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
